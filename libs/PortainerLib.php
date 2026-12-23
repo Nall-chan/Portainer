@@ -596,7 +596,8 @@ namespace Portainer
                 ForwardData::Data    => [],
                 ForwardData::Timeout => $Timeout
             ]));
-            $Response = ($Raw === '') ? false : unserialize($Raw, ['allowed_classes' => false]);
+            // Meldet der IO einen Fehler (z.B. Zeitüberschreitung), verwirft Symcon dessen Rückgabe und liefert false statt eines Strings
+            $Response = (!is_string($Raw) || ($Raw === '')) ? false : @unserialize($Raw, ['allowed_classes' => false]);
             if (!is_array($Response) || !array_key_exists(IOResponse::Result, $Response)) {
                 // Keine Antwort: Der IO hat den Fehler (Verbindung, Anmeldung) bereits gemeldet
                 $Response = [IOResponse::HttpCode => 0, IOResponse::Result => false, IOResponse::Error => ''];

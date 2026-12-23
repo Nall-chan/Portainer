@@ -113,6 +113,12 @@ Folgende Module beinhaltet die Portainer Bibliothek:
 
 ### 2. Changelog
 
+__Version 1.01:__  
+
+__Fehlerbehebungen__  
+
+- Docker Container, Docker System, Portainer Stack, Portainer Konfigurator: Nach einer Zeitüberschreitung der Anfrage an Portainer brachen die Instanzen mit einem Fatal Error (`unserialize(): Argument #1 ($data) must be of type string, false given`) ab.  
+
 __Version 1.0:__  
 
 > [!IMPORTANT]
