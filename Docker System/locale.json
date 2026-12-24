@@ -12,7 +12,7 @@
             "Portainer IO is not active.": "Portainer IO ist nicht aktiv.",
             "Invalid response from Portainer.": "Ungültige Antwort von Portainer.",
             "Invalid ident: %s": "Ungültiger Ident: %s",
-            "This module is free for non-commercial use,\r\nDonations in support of the author are accepted here:": "Dieses Modul ist für die nicht kommerzielle Nutzung kostenlos,\r\nSchenkungen als Unterstützung für den Autor werden hier akzeptiert:"
+            "Donations in support of the author are accepted here:": "Schenkungen als Unterstützung für den Autor werden hier akzeptiert:"
         }
     }
 }

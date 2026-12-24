@@ -51,12 +51,27 @@
             "type": "CheckBox",
             "caption": "Verify TLS certificate",
             "width": "300px"
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Expert settings",
+            "items": [
+                {
+                    "name": "Timeout",
+                    "type": "NumberSpinner",
+                    "caption": "Request timeout",
+                    "suffix": " seconds",
+                    "minimum": 1,
+                    "maximum": 25,
+                    "width": "300px"
+                }
+            ]
         }
     ],
     "actions": [
         {
             "type": "Label",
-            "caption": "This module is free for non-commercial use,\r\nDonations in support of the author are accepted here:"
+            "caption": "Donations in support of the author are accepted here:"
         },
         {
             "type": "RowLayout",

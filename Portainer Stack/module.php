@@ -74,17 +74,14 @@ class PortainerStack extends IPSModuleStrict
             $this->UpdateState(false);
             return;
         }
-        // Bedienung aus der Visualisierung: Fehler dem Nutzer anzeigen
-        $this->RunUserAction(function () use ($Ident, $Value): void
-        {
-            switch ($Ident) {
-                case \Portainer\Stack\Variables::Status:
-                    $this->SetStackStatus((int) $Value);
-                    break;
-                default:
-                    trigger_error(sprintf($this->Translate('Invalid ident: %s'), $Ident), E_USER_NOTICE);
-            }
-        });
+        // Bedienung aus der Visualisierung: Fehlermeldungen (echo) zeigt Symcon dem Nutzer an
+        switch ($Ident) {
+            case \Portainer\Stack\Variables::Status:
+                $this->SetStackStatus((int) $Value);
+                break;
+            default:
+                echo sprintf($this->Translate('Invalid ident: %s'), $Ident) . PHP_EOL;
+        }
     }
 
     /**
@@ -149,7 +146,7 @@ class PortainerStack extends IPSModuleStrict
                 $this->StopStack();
                 break;
             default:
-                trigger_error(sprintf($this->Translate('Invalid value: %s'), $Status), E_USER_NOTICE);
+                echo sprintf($this->Translate('Invalid value: %s'), $Status) . PHP_EOL;
         }
     }
 

@@ -27,7 +27,7 @@
 
 ## 1. Funktionsumfang
 
-Die Library bindet eine [Portainer](https://www.portainer.io/)-Installation an IP-Symcon an:
+Die Library bindet eine [Portainer](https://www.portainer.io/)-Installation an Symcon an:
 
 - Überwachung von Docker-Containern: Zustand, Gesundheitszustand, Neustarts, Exit-Code.
 - Steuerung von Docker-Containern: Starten, Stoppen, Pausieren, Fortsetzen, Neustarten und Beenden (Kill), per PHP-Befehl oder über die Statusvariable.
@@ -54,7 +54,7 @@ Portainer verwendet standardmäßig ein selbst signiertes Zertifikat. Die Prüfu
 
 ## 2. Voraussetzungen
 
-- IP-Symcon ab Version 8.1
+- Symcon ab Version 8.1
 - Portainer Installation (getestet mit Portainer CE 2.33.1)
 
 > [!NOTE]
@@ -114,6 +114,19 @@ Folgende Module beinhaltet die Portainer Bibliothek:
 ### 2. Changelog
 
 __Version 1.01:__  
+
+> [!IMPORTANT]
+> - Docker Container, Docker System und Portainer Stack melden Fehler beim zyklischen Abruf jetzt bei jedem Abruf im Log (bisher nur beim Wechsel des Status).
+> - Die Instanzen fragen nur noch im eingestellten Intervall und über `PORTAINER_RequestState` ab, nicht mehr sofort beim Übernehmen der Konfiguration, beim Start von Symcon oder wenn der Portainer IO wieder aktiv wird. Mit Intervall `0` werden die Statusvariablen nur noch über `PORTAINER_RequestState` und nach Aktionen aktualisiert.
+
+__Neue Funktionen und Aktionen__  
+
+- Portainer IO: Experteneinstellung `Zeitüberschreitung der Anfrage` (Standard 5 Sekunden).  
+
+__Geändertes Verhalten__  
+
+- Portainer IO, Portainer Konfigurator: Die Zusammenfassung der Instanz zeigt den Host von Portainer.  
+- Alle Module: Fehlermeldungen erscheinen im Log und bei PHP-Befehlen ohne den Zusatz `Notice: … on line …`.  
 
 __Fehlerbehebungen__  
 

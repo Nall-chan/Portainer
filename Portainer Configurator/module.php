@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+eval('declare(strict_types=1);namespace PortainerConfigurator {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/BufferHelper.php') . '}');
 eval('declare(strict_types=1);namespace PortainerConfigurator {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/DebugHelper.php') . '}');
 require_once dirname(__DIR__) . '/libs/PortainerLib.php';
 
@@ -10,11 +11,17 @@ require_once dirname(__DIR__) . '/libs/PortainerLib.php';
  * Listet Environments, Container und Stacks von Portainer und gleicht sie mit den Instanzen in Symcon ab.
  *
  * @method bool SendDebug(string $Message, mixed $Data, int $Format)
+ *
+ * @property int $SummaryParent Portainer IO, dessen Einstellungen und Status für die Zusammenfassung beobachtet werden
  */
 class PortainerConfigurator extends IPSModuleStrict
 {
+    use \PortainerConfigurator\BufferHelper;
     use \PortainerConfigurator\DebugHelper;
     use \Portainer\SendToIO;
+
+    /** Ident für RequestAction und Name des Timers: Zusammenfassung erneut ermitteln */
+    private const UpdateSummaryAction = 'UpdateSummary';
 
     /** Versatz der Zeilen-IDs für Stacks, damit sie nicht mit den IDs der Environments kollidieren */
     private const StackRowOffset = 1000000;
@@ -25,6 +32,7 @@ class PortainerConfigurator extends IPSModuleStrict
     {
         //Never delete this line!
         parent::Create();
+        $this->SummaryParent = 0;
     }
 
     public function Destroy(): void
@@ -37,6 +45,41 @@ class PortainerConfigurator extends IPSModuleStrict
     {
         //Never delete this line!
         parent::ApplyChanges();
+        // Die Zusammenfassung zeigt den Host des verbundenen Portainer IO
+        $this->RegisterMessage(0, IPS_KERNELSTARTED);
+        $this->RegisterMessage($this->InstanceID, FM_CONNECT);
+        $this->RegisterMessage($this->InstanceID, FM_DISCONNECT);
+        // Beim Systemstart ist der IO erst nach IPS_KERNELSTARTED lesbar
+        if (IPS_GetKernelRunlevel() != KR_READY) {
+            return;
+        }
+        $this->UpdateSummary();
+    }
+
+    public function RequestAction(string $Ident, mixed $Value): void
+    {
+        if ($Ident === self::UpdateSummaryAction) {
+            $this->UpdateSummary();
+            return;
+        }
+        echo sprintf($this->Translate('Invalid ident: %s'), $Ident) . PHP_EOL;
+    }
+
+    public function MessageSink(int $TimeStamp, int $SenderID, int $Message, array $Data): void
+    {
+        // FM_CONNECT trifft schon beim Systemstart ein, der IO ist dann noch nicht lesbar
+        if (($Message !== IPS_KERNELSTARTED) && (IPS_GetKernelRunlevel() != KR_READY)) {
+            return;
+        }
+        switch ($Message) {
+            case IPS_KERNELSTARTED:
+            case FM_CONNECT:
+            case FM_DISCONNECT:
+            case IM_CHANGESETTINGS:
+            case IM_CHANGESTATUS:
+                $this->UpdateSummary();
+                break;
+        }
     }
 
     public function GetConfigurationForm(): string
@@ -213,6 +256,40 @@ class PortainerConfigurator extends IPSModuleStrict
             $this->AddPopupAlert($Form, $Errors);
         }
         return json_encode($Form);
+    }
+
+    /**
+     * Zeigt den Host des verbundenen Portainer IO in der Zusammenfassung und beobachtet dessen Einstellungen und Status.
+     * Solange der IO noch erstellt wird (z.B. beim Neuladen des Moduls), ist er nicht lesbar; dann folgt IM_CHANGESTATUS.
+     */
+    private function UpdateSummary(): void
+    {
+        $ParentId = (int) IPS_GetInstance($this->InstanceID)['ConnectionID'];
+        if ($this->SummaryParent !== $ParentId) {
+            if ($this->SummaryParent > 0) {
+                $this->UnregisterMessage($this->SummaryParent, IM_CHANGESETTINGS);
+                $this->UnregisterMessage($this->SummaryParent, IM_CHANGESTATUS);
+            }
+            if ($ParentId > 0) {
+                $this->RegisterMessage($ParentId, IM_CHANGESETTINGS);
+                $this->RegisterMessage($ParentId, IM_CHANGESTATUS);
+            }
+            $this->SummaryParent = $ParentId;
+        }
+        if ($ParentId === 0) {
+            $this->SetSummary('');
+            return;
+        }
+        if (IPS_GetInstance($ParentId)['InstanceStatus'] === IS_CREATING) {
+            return;
+        }
+        // Beim Neuladen des Moduls ist der IO kurzzeitig nicht lesbar (auch mit unverändertem Status): später erneut versuchen
+        $Host = @IPS_GetProperty($ParentId, \Portainer\IO\Property::Host);
+        if (!is_string($Host)) {
+            $this->RegisterOnceTimer(self::UpdateSummaryAction, 'IPS_RequestAction($_IPS[\'TARGET\'], \'' . self::UpdateSummaryAction . '\', 0);');
+            return;
+        }
+        $this->SetSummary(\Portainer\Api\Url::NormalizeHost($Host));
     }
 
     /**

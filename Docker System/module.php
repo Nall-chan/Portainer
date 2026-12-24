@@ -74,7 +74,7 @@ class DockerSystem extends IPSModuleStrict
                 $this->UpdateState(false);
                 return;
         }
-        trigger_error(sprintf($this->Translate('Invalid ident: %s'), $Ident), E_USER_NOTICE);
+        echo sprintf($this->Translate('Invalid ident: %s'), $Ident) . PHP_EOL;
     }
 
     /**

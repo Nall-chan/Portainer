@@ -9,10 +9,11 @@
             "Environment (not supported)": "Environment (nicht unterstützt)",
             "Container": "Container",
             "Stack": "Stack",
+            "Invalid ident: %s": "Ungültiger Ident: %s",
             "Instance has no active parent.": "Instanz hat keinen aktiven Parent.",
             "Could not read data from Portainer.": "Daten von Portainer konnten nicht gelesen werden.",
             "Containers of environment %s are not available.": "Die Container des Environments %s sind nicht verfügbar.",
-            "This module is free for non-commercial use,\r\nDonations in support of the author are accepted here:": "Dieses Modul ist für die nicht kommerzielle Nutzung kostenlos,\r\nSchenkungen als Unterstützung für den Autor werden hier akzeptiert:"
+            "Donations in support of the author are accepted here:": "Schenkungen als Unterstützung für den Autor werden hier akzeptiert:"
         }
     }
 }

@@ -13,7 +13,7 @@
 - [1. Funktionsumfang](#1-funktionsumfang)
 - [2. Voraussetzungen](#2-voraussetzungen)
 - [3. Software-Installation](#3-software-installation)
-- [4. Einrichten der Instanzen in IP-Symcon](#4-einrichten-der-instanzen-in-ip-symcon)
+- [4. Einrichten der Instanzen in Symcon](#4-einrichten-der-instanzen-in-symcon)
   - [Konfigurationsseite](#konfigurationsseite)
 - [5. Statusvariablen](#5-statusvariablen)
 - [6. Visualisierung](#6-visualisierung)
@@ -31,7 +31,7 @@
 
 ## 2. Voraussetzungen
 
-- IP-Symcon ab Version 8.1
+- Symcon ab Version 8.1
 - Portainer Installation  
 - Eine eingerichtete [Portainer IO](../Portainer%20IO/README.md)-Instanz (wird beim Anlegen des Konfigurators mit angelegt)  
 
@@ -39,7 +39,7 @@
 
 - Dieses Modul ist Bestandteil der [Portainer-Library](../README.md#3-software-installation).  
 
-## 4. Einrichten der Instanzen in IP-Symcon
+## 4. Einrichten der Instanzen in Symcon
 
  Unter `Instanz hinzufügen` ist das `Portainer Konfigurator`-Modul unter dem Hersteller `Portainer` aufgeführt.  
 ![Module](../imgs/module.png)

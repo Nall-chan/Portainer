@@ -7,6 +7,9 @@
             "Password": "Passwort",
             "Verify TLS certificate": "TLS-Zertifikat prüfen",
             "API token": "API-Token",
+            "Expert settings": "Experteneinstellungen",
+            "Request timeout": "Zeitüberschreitung der Anfrage",
+            " seconds": " Sekunden",
             "Login requires either username and password or an API token.\nIf an API token is entered, username and password are not used.": "Für die Anmeldung wird entweder Benutzername und Passwort oder ein API-Token benötigt.\nIst ein API-Token eingetragen, werden Benutzername und Passwort nicht verwendet.",
             "Connected": "Verbunden",
             "Interface closed": "Schnittstelle geschlossen",
@@ -33,7 +36,7 @@
             "Service Unavailable": "Dienst nicht verfügbar",
             "Gateway Timeout": "Zeitüberschreitung am Gateway",
             "Unknown error": "Unbekannter Fehler",
-            "This module is free for non-commercial use,\r\nDonations in support of the author are accepted here:": "Dieses Modul ist für die nicht kommerzielle Nutzung kostenlos,\r\nSchenkungen als Unterstützung für den Autor werden hier akzeptiert:"
+            "Donations in support of the author are accepted here:": "Schenkungen als Unterstützung für den Autor werden hier akzeptiert:"
         }
     }
 }

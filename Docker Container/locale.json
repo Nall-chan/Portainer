@@ -16,7 +16,7 @@
             "Creating a container is not supported.": "Das Anlegen eines Containers wird nicht unterstützt.",
             "Removing a container is not supported.": "Das Entfernen eines Containers wird nicht unterstützt.",
             "Invalid value: %s": "Ungültiger Wert: %s",
-            "This module is free for non-commercial use,\r\nDonations in support of the author are accepted here:": "Dieses Modul ist für die nicht kommerzielle Nutzung kostenlos,\r\nSchenkungen als Unterstützung für den Autor werden hier akzeptiert:"
+            "Donations in support of the author are accepted here:": "Schenkungen als Unterstützung für den Autor werden hier akzeptiert:"
         }
     }
 }

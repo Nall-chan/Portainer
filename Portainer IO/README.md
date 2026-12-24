@@ -13,7 +13,7 @@
 - [1. Funktionsumfang](#1-funktionsumfang)
 - [2. Voraussetzungen](#2-voraussetzungen)
 - [3. Software-Installation](#3-software-installation)
-- [4. Einrichten der Instanzen in IP-Symcon](#4-einrichten-der-instanzen-in-ip-symcon)
+- [4. Einrichten der Instanzen in Symcon](#4-einrichten-der-instanzen-in-symcon)
   - [Konfigurationsseite](#konfigurationsseite)
   - [Statuscodes](#statuscodes)
 - [5. Statusvariablen](#5-statusvariablen)
@@ -33,7 +33,7 @@
 
 ## 2. Voraussetzungen
 
-- IP-Symcon ab Version 8.1
+- Symcon ab Version 8.1
 - Portainer Installation (getestet mit Portainer CE 2.33.1)  
 - Ein Portainer-Benutzer mit Benutzername und Passwort (kein reiner OAuth-Benutzer) oder ein API-Token dieses Benutzers  
 
@@ -41,7 +41,7 @@
 
 - Dieses Modul ist Bestandteil der [Portainer-Library](../README.md#3-software-installation).  
 
-## 4. Einrichten der Instanzen in IP-Symcon
+## 4. Einrichten der Instanzen in Symcon
 
  Unter `Instanz hinzufügen` ist das `Portainer IO`-Modul unter dem Hersteller `Portainer` aufgeführt.  
 ![Module](../imgs/module.png)  
@@ -61,8 +61,10 @@
 | Passwort              | Password          | string  | (leer)       | Passwort des Benutzers                                                                  |
 | API-Token             | ApiKey            | string  | (leer)       | API-Token eines Portainer-Benutzers. Ist es eingetragen, werden Benutzername und Passwort nicht verwendet |
 | TLS-Zertifikat prüfen | VerifyCertificate | boolean | false        | Zertifikat von Portainer prüfen. Aus: auch selbst signierte Zertifikate werden akzeptiert |
+| Zeitüberschreitung der Anfrage | Timeout  | integer | 5            | Experteneinstellung: Zeit in Sekunden (1 bis 25), nach der eine Anfrage an Portainer abgebrochen wird |
 
 Der **Host** ist die Adresse, unter der Portainer im Browser geöffnet wird, z.B. `https://192.168.1.10:9443` oder `https://portainer.example.com`. Ein Schrägstrich am Ende wird ignoriert.  
+Die **Zeitüberschreitung der Anfrage** steht unter `Experteneinstellungen`. Ein höherer Wert hilft, wenn Portainer oder ein Environment langsam antwortet und im Log `Portainer nicht erreichbar: Operation timed out` erscheint. Das Starten und Stoppen eines Stacks wartet immer mindestens 10 Sekunden.  
 Ein **API-Token** wird in Portainer über das Benutzerkonto (oben rechts) unter `My account` → `Access tokens` → `Add access token` erstellt und beginnt mit `ptr_`. Es hat dieselben Rechte wie der Benutzer, zu dem es gehört. Ist ein API-Token eingetragen, sind die Felder für Benutzername und Passwort im Formular deaktiviert.  
 
 > [!IMPORTANT]

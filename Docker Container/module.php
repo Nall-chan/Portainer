@@ -84,17 +84,14 @@ class DockerContainer extends IPSModuleStrict
             $this->UpdateState(false);
             return;
         }
-        // Bedienung aus der Visualisierung: Fehler dem Nutzer anzeigen
-        $this->RunUserAction(function () use ($Ident, $Value): void
-        {
-            switch ($Ident) {
-                case \Docker\Container\Variables::StatusIdent:
-                    $this->SetContainerState((string) $Value);
-                    break;
-                default:
-                    trigger_error(sprintf($this->Translate('Invalid ident: %s'), $Ident), E_USER_NOTICE);
-            }
-        });
+        // Bedienung aus der Visualisierung: Fehlermeldungen (echo) zeigt Symcon dem Nutzer an
+        switch ($Ident) {
+            case \Docker\Container\Variables::StatusIdent:
+                $this->SetContainerState((string) $Value);
+                break;
+            default:
+                echo sprintf($this->Translate('Invalid ident: %s'), $Ident) . PHP_EOL;
+        }
     }
 
     /**
@@ -248,13 +245,13 @@ class DockerContainer extends IPSModuleStrict
                 $this->KillContainer();
                 break;
             case \Docker\Container\ContainerState::Created:
-                trigger_error($this->Translate('Creating a container is not supported.'), E_USER_NOTICE);
+                echo $this->Translate('Creating a container is not supported.') . PHP_EOL;
                 break;
             case \Docker\Container\ContainerState::Removing:
-                trigger_error($this->Translate('Removing a container is not supported.'), E_USER_NOTICE);
+                echo $this->Translate('Removing a container is not supported.') . PHP_EOL;
                 break;
             default:
-                trigger_error(sprintf($this->Translate('Invalid value: %s'), $State), E_USER_NOTICE);
+                echo sprintf($this->Translate('Invalid value: %s'), $State) . PHP_EOL;
         }
     }
 

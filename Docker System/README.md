@@ -13,7 +13,7 @@
 - [1. Funktionsumfang](#1-funktionsumfang)
 - [2. Voraussetzungen](#2-voraussetzungen)
 - [3. Software-Installation](#3-software-installation)
-- [4. Einrichten der Instanzen in IP-Symcon](#4-einrichten-der-instanzen-in-ip-symcon)
+- [4. Einrichten der Instanzen in Symcon](#4-einrichten-der-instanzen-in-symcon)
   - [Konfigurationsseite](#konfigurationsseite)
   - [Statuscodes](#statuscodes)
 - [5. Statusvariablen](#5-statusvariablen)
@@ -33,7 +33,7 @@
 
 ## 2. Voraussetzungen
 
-- IP-Symcon ab Version 8.1
+- Symcon ab Version 8.1
 - Portainer Installation mit einem Docker-Environment  
 - Eine eingerichtete [Portainer IO](../Portainer%20IO/README.md)-Instanz  
 
@@ -41,7 +41,7 @@
 
 - Dieses Modul ist Bestandteil der [Portainer-Library](../README.md#3-software-installation).  
 
-## 4. Einrichten der Instanzen in IP-Symcon
+## 4. Einrichten der Instanzen in Symcon
 
  Unter `Instanz hinzufügen` ist das `Docker System`-Modul unter dem Hersteller `Portainer` aufgeführt.  
 ![Module](../imgs/module.png)  
@@ -77,7 +77,8 @@ IPS_ApplyChanges(12345);
 | 201  | Environment nicht gefunden                                                        |
 | 202  | Anfrage fehlgeschlagen (andere Fehlermeldung von Portainer)                       |
 
-Fehler beim zyklischen Abruf werden nur beim Wechsel des Status im Log gemeldet. Ist der [Portainer IO](../Portainer%20IO/README.md) nicht aktiv, wird nicht abgefragt; sobald er wieder aktiv ist, werden die Statusvariablen sofort aktualisiert.
+Fehler beim zyklischen Abruf werden bei jedem Abruf im Log gemeldet. Ist der [Portainer IO](../Portainer%20IO/README.md) nicht aktiv, wird nicht abgefragt.  
+Abgefragt wird im eingestellten Intervall und über `PORTAINER_RequestState`. Nach dem Übernehmen der Konfiguration, nach dem Start von Symcon und wenn der Portainer IO wieder aktiv wird, erscheinen die Werte deshalb erst mit dem nächsten Intervall.
 
 ## 5. Statusvariablen
 

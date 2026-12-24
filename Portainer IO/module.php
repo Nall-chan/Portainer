@@ -27,8 +27,12 @@ class PortainerIO extends IPSModuleStrict
 
     /** Erneuerung des Tokens, Portainer-Sitzungen laufen standardmäßig nach 8 Stunden ab */
     private const TokenRenewInterval = 7 * 60 * 60 * 1000;
+    /** Standardwert der Zeitüberschreitung einer Anfrage in Sekunden */
+    private const DefaultTimeout = 5;
+    /** Obergrenze der Zeitüberschreitung in Sekunden, Symcon beendet PHP-Threads nach 30 Sekunden */
+    private const MaxTimeout = 25;
 
-    /** HTTP-Fehler per trigger_error melden (aus, wenn die Kind-Instanz entscheidet) */
+    /** HTTP-Fehler selbst per echo melden (aus, wenn die Kind-Instanz den Fehler meldet) */
     private bool $ReportHttpErrors = true;
     /** HTTP-Statuscode der letzten Anfrage, 0 bei Verbindungs- oder Anmeldefehler */
     private int $LastHttpCode = 0;
@@ -47,6 +51,7 @@ class PortainerIO extends IPSModuleStrict
         $this->RegisterPropertyString(\Portainer\IO\Property::Password, '');
         $this->RegisterPropertyBoolean(\Portainer\IO\Property::VerifyCertificate, false);
         $this->RegisterPropertyString(\Portainer\IO\Property::ApiKey, '');
+        $this->RegisterPropertyInteger(\Portainer\IO\Property::Timeout, self::DefaultTimeout);
         $this->RegisterAttributeString(\Portainer\IO\Attribute::Token, '');
         $this->RegisterTimer(\Portainer\IO\Timer::UpdateToken, 0, 'IPS_RequestAction($_IPS[\'TARGET\'], \'' . \Portainer\IO\Action::UpdateToken . '\', 0);');
         $this->Host = '';
@@ -64,12 +69,13 @@ class PortainerIO extends IPSModuleStrict
         //Never delete this line!
         parent::ApplyChanges();
         $this->SetTimerInterval(\Portainer\IO\Timer::UpdateToken, 0);
+        $Host = \Portainer\Api\Url::NormalizeHost($this->ReadPropertyString(\Portainer\IO\Property::Host));
+        $this->SetSummary($Host);
         if (!$this->ReadPropertyBoolean(\Portainer\IO\Property::Open)) {
             $this->WriteAttributeString(\Portainer\IO\Attribute::Token, '');
             $this->SetStatus(IS_INACTIVE);
             return;
         }
-        $Host = rtrim(trim($this->ReadPropertyString(\Portainer\IO\Property::Host)), '/');
         if ($Host === '') {
             $this->WriteAttributeString(\Portainer\IO\Attribute::Token, '');
             $this->SetStatus(self::IS_InvalidHost);
@@ -142,11 +148,11 @@ class PortainerIO extends IPSModuleStrict
     {
         $Data = json_decode($JSONString, true);
         if (!is_array($Data) || !is_string($Data[\Portainer\ForwardData::Uri] ?? null) || !is_string($Data[\Portainer\ForwardData::Method] ?? null)) {
-            trigger_error($this->Translate('Invalid request data.'), E_USER_NOTICE);
+            echo $this->Translate('Invalid request data.') . PHP_EOL;
             return serialize(false);
         }
         $PostData = is_array($Data[\Portainer\ForwardData::Data] ?? null) ? $Data[\Portainer\ForwardData::Data] : [];
-        $Timeout = is_int($Data[\Portainer\ForwardData::Timeout] ?? null) ? $Data[\Portainer\ForwardData::Timeout] : 5000;
+        $Timeout = is_int($Data[\Portainer\ForwardData::Timeout] ?? null) ? $Data[\Portainer\ForwardData::Timeout] : 0;
         $this->ReportHttpErrors = false;
         $Result = $this->SendRequest($Data[\Portainer\ForwardData::Uri], $Data[\Portainer\ForwardData::Method], $PostData, $Timeout);
         return serialize([
@@ -173,6 +179,14 @@ class PortainerIO extends IPSModuleStrict
     private function UsesApiKey(): bool
     {
         return $this->ReadPropertyString(\Portainer\IO\Property::ApiKey) !== '';
+    }
+
+    /**
+     * Liefert die eingestellte Zeitüberschreitung einer Anfrage in Millisekunden.
+     */
+    private function GetTimeout(): int
+    {
+        return min(max($this->ReadPropertyInteger(\Portainer\IO\Property::Timeout), 1), self::MaxTimeout) * 1000;
     }
 
     /**
@@ -210,7 +224,7 @@ class PortainerIO extends IPSModuleStrict
         if (!is_string($Result[\Portainer\IO\Attribute::Token] ?? null) || ($Result[\Portainer\IO\Attribute::Token] === '')) {
             $this->SetStatus(self::IS_Unauthorized);
             $this->LoginFailed();
-            trigger_error($this->Translate('Login response contains no token.'), E_USER_NOTICE);
+            echo $this->Translate('Login response contains no token.') . PHP_EOL;
             return false;
         }
         $this->SendDebug('Login', 'Token received, length: ' . strlen($Result[\Portainer\IO\Attribute::Token]), 0);
@@ -278,18 +292,18 @@ class PortainerIO extends IPSModuleStrict
 
     /**
      * Sendet eine Anfrage an die Portainer API.
-     * Fehler werden per E_USER_NOTICE an den Aufrufer gemeldet.
+     * Fehler werden per echo an den Aufrufer gemeldet.
      *
      * @param string $RequestURL    Pfad unterhalb von `/api`
      * @param string $RequestMethod HTTP-Methode
      * @param array  $PostData      Daten, die als JSON gesendet werden
-     * @param int    $Timeout       Zeitüberschreitung in Millisekunden
+     * @param int    $Timeout       Mindestwert der Zeitüberschreitung in Millisekunden, es gilt mindestens die Einstellung der Instanz
      * @param array  $RequestHeader Zusätzliche Header
      * @param bool   $AllowRelogin  Bei 401 einmal neu anmelden und die Anfrage wiederholen
      *
      * @return bool|array Dekodierte Antwort, true bei Erfolg ohne Inhalt, false bei Fehler
      */
-    private function SendRequest(string $RequestURL, string $RequestMethod = \Portainer\Api\HTTP::GET, array $PostData = [], int $Timeout = 5000, array $RequestHeader = [], bool $AllowRelogin = true): bool|array
+    private function SendRequest(string $RequestURL, string $RequestMethod = \Portainer\Api\HTTP::GET, array $PostData = [], int $Timeout = 0, array $RequestHeader = [], bool $AllowRelogin = true): bool|array
     {
         /** @var array $_IPS */
         $this->LastHttpCode = 0;
@@ -297,11 +311,12 @@ class PortainerIO extends IPSModuleStrict
         if ($this->Host === '') {
             return false;
         }
+        $Timeout = max($Timeout, $this->GetTimeout());
         $IsAuthRequest = (strpos($RequestURL, \Portainer\Api\Url::Auth . '/') === 0) || ($RequestURL === \Portainer\Api\Url::Auth);
         $ApiKey = $this->ReadPropertyString(\Portainer\IO\Property::ApiKey);
         // Anmeldung ist fehlgeschlagen, neuer Versuch erfolgt per ApplyChanges (Nutzer oder Reparatur durch Symcon)
         if (($ApiKey === '') && !$IsAuthRequest && ($this->ReadAttributeString(\Portainer\IO\Attribute::Token) === '')) {
-            trigger_error($this->Translate('Not logged in to Portainer.'), E_USER_NOTICE);
+            echo $this->Translate('Not logged in to Portainer.') . PHP_EOL;
             return false;
         }
         $CurlURL = $this->Host . '/api' . $RequestURL;
@@ -362,12 +377,12 @@ class PortainerIO extends IPSModuleStrict
             }
             $this->SendDebug('CURL ERROR', $Error, 0);
             $this->SetStatusConnectionError();
-            trigger_error(sprintf($this->Translate('Portainer not reachable: %s'), $Error), E_USER_NOTICE);
+            echo sprintf($this->Translate('Portainer not reachable: %s'), $Error) . PHP_EOL;
             return false;
         }
         if (\Portainer\Api\Response::IsGatewayError($HttpCode)) {
             $this->SetStatusConnectionError();
-            trigger_error($this->GetHttpErrorMessage($HttpCode, $Body), E_USER_NOTICE);
+            echo $this->GetHttpErrorMessage($HttpCode, $Body) . PHP_EOL;
             return false;
         }
 
@@ -384,7 +399,7 @@ class PortainerIO extends IPSModuleStrict
         // Anmeldung abgelehnt oder Token trotz neuer Anmeldung ungültig
         if (($IsAuthRequest && !\Portainer\Api\Response::IsSuccess($HttpCode)) || ($HttpCode == 401)) {
             $this->SetStatus(self::IS_Unauthorized);
-            trigger_error($this->GetHttpErrorMessage($HttpCode, $Body), E_USER_NOTICE);
+            echo $this->GetHttpErrorMessage($HttpCode, $Body) . PHP_EOL;
             return false;
         }
 
@@ -411,7 +426,7 @@ class PortainerIO extends IPSModuleStrict
     {
         $this->LastError = $Error;
         if ($this->ReportHttpErrors) {
-            trigger_error($Error, E_USER_NOTICE);
+            echo $Error . PHP_EOL;
         }
     }
 }

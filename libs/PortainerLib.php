@@ -53,6 +53,16 @@ namespace Portainer\Api
         public const DockerContainerInspect = '/docker/containers/%s/json';
 
         /**
+         * Bereinigt die Basis-URL von Portainer (ohne Leerzeichen und abschließenden Slash).
+         *
+         * @param string $Host Eingabe aus der Eigenschaft Host
+         */
+        public static function NormalizeHost(string $Host): string
+        {
+            return rtrim(trim($Host), '/');
+        }
+
+        /**
          * Pfad eines Stacks.
          *
          * @param int $StackId ID des Stacks in Portainer
@@ -435,6 +445,21 @@ namespace Portainer
     const IPSVarAction = 'VarAction';
 
     /**
+     * GUIDs der verwendeten Darstellungen.
+     * Eigene Konstanten statt der Kernel-Konstanten (VARIABLE_PRESENTATION_*): Fehlt eine Kernel-Konstante
+     * in einer älteren Symcon-Version, wäre der Zugriff ein Fatal Error.
+     */
+    class PresentationGuid
+    {
+        /** Wertanzeige */
+        public const ValuePresentation = '{3319437D-7CDE-699D-750A-3C6A3841FA75}';
+        /** Datum/Uhrzeit */
+        public const DateTime = '{497C4845-27FA-6E4F-AE37-5D951D3BDBF9}';
+        /** Aufzählung */
+        public const Enumeration = '{52D9E126-D7D2-2CBB-5E62-4CF7BA7C5D82}';
+    }
+
+    /**
      * Übersetzung von Variablennamen und Darstellungen aus libs/locale.json.
      */
     class Presentation
@@ -582,11 +607,11 @@ namespace Portainer
          *
          * @param string $Uri     Pfad unterhalb von `/api`
          * @param string $Method  HTTP-Methode
-         * @param int    $Timeout Zeitüberschreitung in Millisekunden
+         * @param int    $Timeout Mindestwert der Zeitüberschreitung in Millisekunden, 0 = Einstellung des IO
          *
          * @return array Antwort mit den Feldern aus IOResponse
          */
-        protected function SendToIO(string $Uri, string $Method = \Portainer\Api\HTTP::GET, int $Timeout = 5000): array
+        protected function SendToIO(string $Uri, string $Method = \Portainer\Api\HTTP::GET, int $Timeout = 0): array
         {
             $this->SendDebug('Request', $Method . ' ' . $Uri, 0);
             $Raw = $this->SendDataToParent(json_encode([
@@ -615,8 +640,12 @@ namespace Portainer
      * Gemeinsame Logik der Kind-Instanzen (Docker Container, Docker System, Portainer Stack).
      * Benötigt BufferHelper, DebugHelper, InstanceStatus (ParentIOHelper) und Variables.
      *
-     * Fehlerbehandlung: Ein Abruf per Timer oder nach Statuswechsel des IO meldet einen Fehler nur,
-     * wenn sich der Status der Instanz dadurch ändert. Aufrufe durch den Nutzer melden jeden Fehler.
+     * Fehlerbehandlung: Jeder Fehler einer Anfrage wird per echo an den Aufrufer gemeldet, auch bei jedem zyklischen Abruf.
+     * Ist der IO nicht aktiv, fragt der Timer nicht ab; den Fehler meldet dann der IO.
+     *
+     * Abgefragt wird nur per Timer und auf Anforderung (RequestState, Aktionen), nicht in ApplyChanges,
+     * beim Systemstart oder beim Statuswechsel des IO: Sonst fragen alle Instanzen gleichzeitig an
+     * und belegen bei nicht erreichbarem Portainer alle PHP-Threads.
      *
      * @property bool $VariablesMaintained Variablen seit dem letzten ApplyChanges angelegt bzw. aktualisiert
      */
@@ -658,14 +687,15 @@ namespace Portainer
                 return;
             }
             $this->SetTimerInterval(Timer::UpdateInfo, $Interval * 1000);
-            // Beim Systemstart erst nach IPS_KERNELSTARTED abfragen
+            // Ob Container, Stack bzw. Environment erreichbar sind, zeigt erst der nächste Abruf
+            if ($this->GetStatus() != IS_ACTIVE) {
+                $this->SetStatus(IS_ACTIVE);
+            }
+            // Beim Systemstart ist der IO erst nach IPS_KERNELSTARTED lesbar
             if (IPS_GetKernelRunlevel() != KR_READY) {
                 return;
             }
             $this->RegisterParent();
-            if ($this->HasActiveParent()) {
-                $this->UpdateState(false);
-            }
         }
 
         /**
@@ -674,38 +704,35 @@ namespace Portainer
         protected function KernelReady(): void
         {
             $this->RegisterParent();
-            if ($this->IsConfigured() && $this->HasActiveParent()) {
-                $this->UpdateState(false);
-            }
         }
 
         /**
          * Wird vom InstanceStatus-Helper bei einem Statuswechsel des IO aufgerufen.
+         * Fragt bewusst nicht ab: Die Daten holt der Timer, sonst fragen beim Statuswechsel des IO
+         * alle Instanzen gleichzeitig an.
          *
          * @param int $State Neuer Status des IO
          */
         protected function IOChangeState(int $State): void
         {
-            if (($State == IS_ACTIVE) && $this->IsConfigured()) {
-                $this->UpdateState(false);
-            }
         }
 
         /**
          * Fragt den Status ab und aktualisiert die Statusvariablen.
          *
-         * @param bool $ReportErrors Jeden Fehler melden (Aufruf durch den Nutzer)
+         * @param bool $ReportNotReady Auch melden, wenn die Instanz nicht konfiguriert oder der IO nicht aktiv ist
+         *                             (Aufruf durch den Nutzer). Fehler der Anfrage selbst werden immer gemeldet.
          *
          * @return bool true wenn die Statusvariablen aktualisiert wurden
          */
-        protected function UpdateState(bool $ReportErrors): bool
+        protected function UpdateState(bool $ReportNotReady): bool
         {
-            if (!$this->CanSendRequest($ReportErrors)) {
+            if (!$this->CanSendRequest($ReportNotReady)) {
                 return false;
             }
             $Response = $this->SendToIO($this->GetStateUri());
             if (!is_array($Response[IOResponse::Result])) {
-                $this->HandleRequestError($Response, $ReportErrors, true);
+                $this->HandleRequestError($Response, true);
                 return false;
             }
             if ($this->GetStatus() != IS_ACTIVE) {
@@ -722,18 +749,18 @@ namespace Portainer
          *
          * @param string $Uri     Pfad unterhalb von `/api`
          * @param string $Method  HTTP-Methode
-         * @param int    $Timeout Zeitüberschreitung in Millisekunden
+         * @param int    $Timeout Mindestwert der Zeitüberschreitung in Millisekunden, 0 = Einstellung des IO
          *
          * @return bool true wenn Portainer die Aktion angenommen hat
          */
-        protected function SendAction(string $Uri, string $Method = \Portainer\Api\HTTP::POST, int $Timeout = 5000): bool
+        protected function SendAction(string $Uri, string $Method = \Portainer\Api\HTTP::POST, int $Timeout = 0): bool
         {
             if (!$this->CanSendRequest(true)) {
                 return false;
             }
             $Response = $this->SendToIO($Uri, $Method, $Timeout);
             if ($Response[IOResponse::Result] === false) {
-                $this->HandleRequestError($Response, true, false);
+                $this->HandleRequestError($Response, false);
                 return false;
             }
             // Eigener Thread, damit der Aufrufer nicht auf die Nachaktualisierung warten muss
@@ -741,31 +768,6 @@ namespace Portainer
                 Timer::RefreshAfterAction,
                 'usleep(' . Timer::RefreshDelay . ');IPS_RequestAction(' . $this->InstanceID . ', \'' . Action::UpdateState . '\', 0);'
             );
-            return true;
-        }
-
-        /**
-         * Führt eine Bedienung aus der Visualisierung aus (RequestAction einer Statusvariable).
-         * Fehler werden per echo ausgegeben, damit Symcon sie dem Nutzer anzeigt.
-         *
-         * @param callable $Action Auszuführende Aktion
-         */
-        protected function RunUserAction(callable $Action): void
-        {
-            set_error_handler([$this, 'ModulErrorHandler'], E_USER_NOTICE | E_USER_WARNING);
-            try {
-                $Action();
-            } finally {
-                restore_error_handler();
-            }
-        }
-
-        /**
-         * Gibt Fehlermeldungen bei Bedienung aus der Visualisierung aus.
-         */
-        protected function ModulErrorHandler(int $errno, string $errstr): bool
-        {
-            echo $errstr . PHP_EOL;
             return true;
         }
 
@@ -780,13 +782,13 @@ namespace Portainer
         {
             if (!$this->IsConfigured()) {
                 if ($ReportErrors) {
-                    trigger_error($this->Translate('Instance is not configured.'), E_USER_NOTICE);
+                    echo $this->Translate('Instance is not configured.') . PHP_EOL;
                 }
                 return false;
             }
             if (!$this->HasActiveParent()) {
                 if ($ReportErrors) {
-                    trigger_error($this->Translate('Portainer IO is not active.'), E_USER_NOTICE);
+                    echo $this->Translate('Portainer IO is not active.') . PHP_EOL;
                 }
                 return false;
             }
@@ -794,13 +796,12 @@ namespace Portainer
         }
 
         /**
-         * Wertet eine fehlgeschlagene Anfrage aus.
+         * Wertet eine fehlgeschlagene Anfrage aus und meldet den Fehler.
          *
          * @param array $Response     Antwort von SendToIO
-         * @param bool  $ReportErrors Fehler immer melden, sonst nur bei Statuswechsel
          * @param bool  $UpdateStatus Status der Instanz anhand des Fehlers setzen
          */
-        private function HandleRequestError(array $Response, bool $ReportErrors, bool $UpdateStatus): void
+        private function HandleRequestError(array $Response, bool $UpdateStatus): void
         {
             $HttpCode = (int) $Response[IOResponse::HttpCode];
             if ($HttpCode == 0) {
@@ -812,17 +813,14 @@ namespace Portainer
                 $Error = $this->Translate('Invalid response from Portainer.');
             }
             $this->SendDebug('Error', $Error, 0);
-            $StatusChanged = false;
             if ($UpdateStatus) {
                 $NewStatus = ($HttpCode == 404) ? DeviceStatus::NotFound : DeviceStatus::RequestFailed;
-                $StatusChanged = ($this->GetStatus() != $NewStatus);
-                if ($StatusChanged) {
+                if ($this->GetStatus() != $NewStatus) {
                     $this->SetStatus($NewStatus);
                 }
             }
-            if ($ReportErrors || $StatusChanged) {
-                trigger_error($Error, E_USER_NOTICE);
-            }
+            // Auch zyklische Fehler bei jedem Auftreten melden: Das Log zeigt dem Nutzer den Defekt
+            echo $Error . PHP_EOL;
         }
     }
 }
@@ -842,6 +840,8 @@ namespace Portainer\IO
         public const VerifyCertificate = 'VerifyCertificate';
         /** API-Token (Access Token) eines Portainer-Benutzers; gesetzt ersetzt es Benutzername und Passwort */
         public const ApiKey = 'ApiKey';
+        /** Zeitüberschreitung einer Anfrage an Portainer in Sekunden */
+        public const Timeout = 'Timeout';
     }
 
     /**
@@ -956,7 +956,7 @@ namespace Docker\System
                     \Portainer\IPSVarName     => 'Size of all images',
                     \Portainer\IPSVarType     => self::SizeType,
                     \Portainer\IPSPresentation=> [
-                        'PRESENTATION'    => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
+                        'PRESENTATION'    => \Portainer\PresentationGuid::ValuePresentation,
                         'ICON'            => 'hard-drive',
                         'COLOR'           => -1,
                         'PREFIX'          => '',
@@ -1135,7 +1135,7 @@ namespace Docker\Container
                 \Portainer\IPSVarName     => self::Created,
                 \Portainer\IPSVarType     => VARIABLETYPE_INTEGER,
                 \Portainer\IPSPresentation=> [
-                    'PRESENTATION'   => VARIABLE_PRESENTATION_DATE_TIME,
+                    'PRESENTATION'   => \Portainer\PresentationGuid::DateTime,
                     'DATE'           => 1,
                     'MONTH_TEXT'     => false,
                     'DAY_OF_THE_WEEK'=> false,
@@ -1166,7 +1166,7 @@ namespace Docker\Container
                     \Portainer\IPSVarName     => self::Running,
                     \Portainer\IPSVarType     => VARIABLETYPE_BOOLEAN,
                     \Portainer\IPSPresentation=> [
-                        'PRESENTATION' => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
+                        'PRESENTATION' => \Portainer\PresentationGuid::ValuePresentation,
                         'ICON'         => '',
 
                         'OPTIONS'      => [
@@ -1194,7 +1194,7 @@ namespace Docker\Container
                     \Portainer\IPSVarName     => self::Restarting,
                     \Portainer\IPSVarType     => VARIABLETYPE_BOOLEAN,
                     \Portainer\IPSPresentation=> [
-                        'PRESENTATION' => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
+                        'PRESENTATION' => \Portainer\PresentationGuid::ValuePresentation,
                         'ICON'         => '',
                         'OPTIONS'      => [
                             [
@@ -1221,7 +1221,7 @@ namespace Docker\Container
                     \Portainer\IPSVarName     => self::Paused,
                     \Portainer\IPSVarType     => VARIABLETYPE_BOOLEAN,
                     \Portainer\IPSPresentation=> [
-                        'PRESENTATION' => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
+                        'PRESENTATION' => \Portainer\PresentationGuid::ValuePresentation,
                         'OPTIONS'      => [
                             [
                                 'Value'       => false,
@@ -1247,7 +1247,7 @@ namespace Docker\Container
                     \Portainer\IPSVarName     => self::Dead,
                     \Portainer\IPSVarType     => VARIABLETYPE_BOOLEAN,
                     \Portainer\IPSPresentation=> [
-                        'PRESENTATION' => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
+                        'PRESENTATION' => \Portainer\PresentationGuid::ValuePresentation,
                         'OPTIONS'      => [
                             [
                                 'Value'       => false,
@@ -1273,7 +1273,7 @@ namespace Docker\Container
                     \Portainer\IPSVarName     => self::Error,
                     \Portainer\IPSVarType     => VARIABLETYPE_STRING,
                     \Portainer\IPSPresentation=> [
-                        'PRESENTATION' => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
+                        'PRESENTATION' => \Portainer\PresentationGuid::ValuePresentation,
                         'ICON'         => 'message-xmark'
 
                     ],
@@ -1283,7 +1283,7 @@ namespace Docker\Container
                     \Portainer\IPSVarName     => self::Status,
                     \Portainer\IPSVarType     => VARIABLETYPE_STRING,
                     \Portainer\IPSPresentation=> [
-                        'PRESENTATION' => VARIABLE_PRESENTATION_ENUMERATION,
+                        'PRESENTATION' => \Portainer\PresentationGuid::Enumeration,
                         'ICON'         => 'gear-code',
                         'OPTIONS'      => [
                             [
@@ -1344,7 +1344,7 @@ namespace Docker\Container
                     \Portainer\IPSVarName     => 'Started at',
                     \Portainer\IPSVarType     => VARIABLETYPE_INTEGER,
                     \Portainer\IPSPresentation=> [
-                        'PRESENTATION'   => VARIABLE_PRESENTATION_DATE_TIME,
+                        'PRESENTATION'   => \Portainer\PresentationGuid::DateTime,
                         'DATE'           => 1,
                         'MONTH_TEXT'     => false,
                         'DAY_OF_THE_WEEK'=> false,
@@ -1362,7 +1362,7 @@ namespace Docker\Container
                     \Portainer\IPSVarName     => 'Killed due to lack of memory',
                     \Portainer\IPSVarType     => VARIABLETYPE_BOOLEAN,
                     \Portainer\IPSPresentation=> [
-                        'PRESENTATION' => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
+                        'PRESENTATION' => \Portainer\PresentationGuid::ValuePresentation,
                         'ICON'         => 'memory',
                         'OPTIONS'      => [
                             [
@@ -1391,7 +1391,7 @@ namespace Docker\Container
                         \Portainer\IPSVarName     => 'Health status',
                         \Portainer\IPSVarType     => VARIABLETYPE_STRING,
                         \Portainer\IPSPresentation=> [
-                            'PRESENTATION' => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
+                            'PRESENTATION' => \Portainer\PresentationGuid::ValuePresentation,
                             'ICON'         => 'heart-pulse',
                             'OPTIONS'      => [
                                 [
@@ -1480,7 +1480,7 @@ namespace Portainer\Stack
                 \Portainer\IPSVarType     => VARIABLETYPE_INTEGER,
                 // Aufzählung, damit der Stack über die Variable gestartet und gestoppt werden kann
                 \Portainer\IPSPresentation=> [
-                    'PRESENTATION' => VARIABLE_PRESENTATION_ENUMERATION,
+                    'PRESENTATION' => \Portainer\PresentationGuid::Enumeration,
                     'ICON'         => 'layer-group',
                     'OPTIONS'      => [
                         [
@@ -1505,7 +1505,7 @@ namespace Portainer\Stack
                 \Portainer\IPSVarName     => self::Type,
                 \Portainer\IPSVarType     => VARIABLETYPE_INTEGER,
                 \Portainer\IPSPresentation=> [
-                    'PRESENTATION'    => VARIABLE_PRESENTATION_VALUE_PRESENTATION,
+                    'PRESENTATION'    => \Portainer\PresentationGuid::ValuePresentation,
                     'ICON'            => '',
                     'COLOR'           => -1,
                     'PREFIX'          => '',
@@ -1577,7 +1577,7 @@ namespace Portainer\Stack
                 \Portainer\IPSVarName     => 'Creation date',
                 \Portainer\IPSVarType     => VARIABLETYPE_INTEGER,
                 \Portainer\IPSPresentation=> [
-                    'PRESENTATION'   => VARIABLE_PRESENTATION_DATE_TIME,
+                    'PRESENTATION'   => \Portainer\PresentationGuid::DateTime,
                     'DATE'           => 1,
                     'MONTH_TEXT'     => false,
                     'DAY_OF_THE_WEEK'=> false,
@@ -1589,7 +1589,7 @@ namespace Portainer\Stack
                 \Portainer\IPSVarName     => 'Update date',
                 \Portainer\IPSVarType     => VARIABLETYPE_INTEGER,
                 \Portainer\IPSPresentation=> [
-                    'PRESENTATION'   => VARIABLE_PRESENTATION_DATE_TIME,
+                    'PRESENTATION'   => \Portainer\PresentationGuid::DateTime,
                     'DATE'           => 1,
                     'MONTH_TEXT'     => false,
                     'DAY_OF_THE_WEEK'=> false,

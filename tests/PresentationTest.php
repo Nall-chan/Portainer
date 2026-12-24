@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
 
-include_once __DIR__ . '/stubs/MessageStubs.php';
-include_once __DIR__ . '/stubs/ConstantStubs.php';
+include_once __DIR__ . '/stubs/autoload.php';
 require_once __DIR__ . '/../libs/PortainerLib.php';
+require_once __DIR__ . '/PresentationSchema.php';
 
 /**
  * Prüft die Variablendefinitionen gegen die Darstellungen von Symcon
  * und die Übersetzungen von Variablen und Formularen.
  *
- * tests/presentations.json enthält das Ergebnis von IPS_GetPresentation (Symcon 9.1)
- * für alle hier verwendeten Darstellungen.
+ * tests/presentations.json enthält die Parameter der Darstellungen laut SDK-Doku mit Typ je Parameter und Feld,
+ * geprüft wird über PresentationSchema (Namen, Vollständigkeit der Listenfelder und Typen).
  */
 class PresentationTest extends TestCase
 {
@@ -43,33 +43,69 @@ class PresentationTest extends TestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('VariableConfigProvider')]
     public function testPresentationParameters(array $Config): void
     {
-        $Presentations = $this->GetPresentations();
+        $this->assertNotEmpty($Config);
         foreach ($this->GetVariableDefinitions($Config) as $Ident => $Definition) {
             $Presentation = $Definition[\Portainer\IPSPresentation];
             if (count($Presentation) === 0) {
                 continue;
             }
             $this->assertArrayHasKey('PRESENTATION', $Presentation, $Ident . ': PRESENTATION fehlt');
-            $this->assertArrayHasKey($Presentation['PRESENTATION'], $Presentations, $Ident . ': unbekannte Darstellung');
-            $Allowed = $this->GetAllowedParameters($Presentations[$Presentation['PRESENTATION']], $Definition[\Portainer\IPSVarType], $Ident);
-            foreach ($Presentation as $Parameter => $Value) {
-                if ($Parameter === 'PRESENTATION') {
-                    continue;
-                }
-                $this->assertArrayHasKey($Parameter, $Allowed, $Ident . ': Parameter ' . $Parameter . ' gibt es für diese Darstellung und diesen Variablentyp nicht');
-                if (isset($Allowed[$Parameter]['values'])) {
-                    $this->assertContains($Value, $Allowed[$Parameter]['values'], $Ident . ': ungültiger Wert für ' . $Parameter);
-                }
-                if (isset($Allowed[$Parameter]['parameters'])) {
-                    $this->assertIsArray($Value, $Ident . ': ' . $Parameter . ' muss eine Liste sein');
-                    foreach ($Value as $Index => $Entry) {
-                        foreach (array_keys($Entry) as $Field) {
-                            $this->assertArrayHasKey($Field, $Allowed[$Parameter]['parameters'], $Ident . ': Feld ' . $Field . ' in ' . $Parameter . '[' . $Index . '] ist unbekannt');
-                        }
-                    }
+            PresentationSchema::Check($this, (string) $Ident, $Definition[\Portainer\IPSVarType], $Presentation);
+            // So wie die Darstellung an MaintainVariable geht (Listen als JSON-Text)
+            PresentationSchema::Check($this, (string) $Ident, $Definition[\Portainer\IPSVarType], \Portainer\Presentation::TranslatePresentation($Presentation));
+        }
+    }
+
+    /**
+     * Die Darstellung an den Kernel darf keine PHP-Referenzen enthalten: Symcon 9.1 meldet sonst
+     * `Cannot auto-convert value for parameter PresentationOptional (Type is not supported)`.
+     * Die Stubs lösen Referenzen auf, deshalb hier über debug_zval_dump prüfen.
+     *
+     * @dataProvider VariableConfigProvider
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('VariableConfigProvider')]
+    public function testTranslatedPresentationHasNoReferences(array $Config): void
+    {
+        $this->assertNotEmpty($Config);
+        foreach ($this->GetVariableDefinitions($Config) as $Ident => $Definition) {
+            $Presentation = \Portainer\Presentation::TranslatePresentation($Definition[\Portainer\IPSPresentation]);
+            ob_start();
+            debug_zval_dump($Presentation);
+            $Dump = (string) ob_get_clean();
+            $this->assertStringNotContainsString('reference', $Dump, (string) $Ident);
+            foreach (['OPTIONS', 'INTERVALS'] as $List) {
+                if (isset($Presentation[$List])) {
+                    $this->assertIsString($Presentation[$List], $Ident . ' ' . $List);
                 }
             }
         }
+    }
+
+    /**
+     * Kernel-Konstanten der Darstellungen und Vorlagen fehlen in älteren Symcon-Versionen (Fatal Error beim Zugriff),
+     * der Code nutzt deshalb eigene Konstanten (\Portainer\PresentationGuid). Die Stubs definieren alle Konstanten.
+     */
+    public function testNoKernelPresentationConstantsInCode(): void
+    {
+        $Files = array_merge(glob(__DIR__ . '/../libs/*.php'), glob(__DIR__ . '/../*/module.php'));
+        $this->assertCount(6, $Files);
+        foreach ($Files as $File) {
+            $Code = implode('', array_map(
+                fn ($Token) => is_array($Token) ? (in_array($Token[0], [T_COMMENT, T_DOC_COMMENT], true) ? '' : $Token[1]) : $Token,
+                token_get_all((string) file_get_contents($File))
+            ));
+            $this->assertDoesNotMatchRegularExpression('/VARIABLE_(PRESENTATION|TEMPLATE)_/', $Code, $File);
+        }
+    }
+
+    /**
+     * Die eigenen GUIDs müssen den Kernel-Konstanten entsprechen.
+     */
+    public function testPresentationGuidsMatchKernelConstants(): void
+    {
+        $this->assertSame(VARIABLE_PRESENTATION_VALUE_PRESENTATION, \Portainer\PresentationGuid::ValuePresentation);
+        $this->assertSame(VARIABLE_PRESENTATION_DATE_TIME, \Portainer\PresentationGuid::DateTime);
+        $this->assertSame(VARIABLE_PRESENTATION_ENUMERATION, \Portainer\PresentationGuid::Enumeration);
     }
 
     /**
@@ -135,24 +171,6 @@ class PresentationTest extends TestCase
     }
 
     /**
-     * Liefert die erlaubten Parameter einer Darstellung für einen Variablentyp.
-     */
-    private function GetAllowedParameters(array $Presentation, int $VariableType, string $Ident): array
-    {
-        $Restriction = $Presentation['restrictions']['variableType'] ?? null;
-        if ($Restriction !== null) {
-            $this->assertContains($VariableType, $Restriction, $Ident . ': Darstellung unterstützt den Variablentyp nicht');
-        }
-        $Allowed = $Presentation['presentationParameters'] ?? [];
-        foreach ($Presentation['groups'] ?? [] as $Group) {
-            if (in_array($VariableType, $Group['restrictions']['variableType'] ?? [$VariableType], true)) {
-                $Allowed += $Group['presentationParameters'] ?? [];
-            }
-        }
-        return $Allowed;
-    }
-
-    /**
      * Liefert die Texte einer Variable, die übersetzt werden.
      */
     private function GetVariableTexts(array $Definition): array
@@ -197,12 +215,4 @@ class PresentationTest extends TestCase
         return json_decode(file_get_contents($File), true, 512, JSON_THROW_ON_ERROR)['translations']['de'];
     }
 
-    private function GetPresentations(): array
-    {
-        $Presentations = [];
-        foreach (json_decode(file_get_contents(__DIR__ . '/presentations.json'), true, 512, JSON_THROW_ON_ERROR) as $Entry) {
-            $Presentations[$Entry['guid']] = $Entry['presentation'];
-        }
-        return $Presentations;
-    }
 }
