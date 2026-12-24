@@ -63,7 +63,6 @@ Portainer verwendet standardmäßig ein selbst signiertes Zertifikat. Die Prüfu
 ## 3. Software-Installation
 
   Über den `Module-Store` in IPS das Modul `Portainer` hinzufügen.  
-  __Bei kommerzieller Nutzung (z.B. als Errichter oder Integrator) wenden Sie sich bitte an den Autor.__  
 
 ![Module-Store](imgs/install.png)  
 
@@ -178,7 +177,7 @@ __Version 0.8:__
 
 ### 3. Spenden  
   
-  Die Library ist für die nicht kommerzielle Nutzung kostenlos, Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
+  Schenkungen als Unterstützung für den Autor werden hier akzeptiert:  
 
 [![PayPal.Me](https://img.shields.io/badge/PayPal-Me-lightblue.svg)](https://paypal.me/Nall4chan)  
 
