@@ -354,6 +354,11 @@ class PortainerIO extends IPSModuleStrict
         curl_setopt($ch, CURLINFO_HEADER_OUT, true);
         curl_setopt($ch, CURLOPT_TIMEOUT_MS, $Timeout);
         $Response = curl_exec($ch);
+        // Die Instanz wurde während der Anfrage geschlossen: Antwort verwerfen, damit sie den Status nicht wieder auf aktiv setzt
+        if ($this->Host === '') {
+            $this->SendDebug('Request aborted:' . $_IPS['THREAD'], 'Instance was closed', 0);
+            return false;
+        }
 
         $HttpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         if ($HttpCode != 0) {

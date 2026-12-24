@@ -130,6 +130,7 @@ __Geändertes Verhalten__
 
 __Fehlerbehebungen__  
 
+- Portainer IO: Wurde die Instanz geschlossen, während noch eine Anfrage lief, zeigte sie danach wieder den Status `Verbunden`.  
 - Docker Container, Docker System, Portainer Stack, Portainer Konfigurator: Nach einer Zeitüberschreitung der Anfrage an Portainer brachen die Instanzen mit einem Fatal Error (`unserialize(): Argument #1 ($data) must be of type string, false given`) ab.  
 
 __Version 1.0:__  
