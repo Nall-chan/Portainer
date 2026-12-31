@@ -17,6 +17,8 @@
             "Unauthorized": "Nicht autorisiert",
             "Host is missing": "Host fehlt",
             "Connection lost": "Verbindung verloren",
+            "Standby (replication)": "StandBy (Replikation)",
+            "The instance is in standby of a replication.": "Die Instanz ist im StandBy einer Replikation.",
             "Invalid request data.": "Ungültige Anfragedaten.",
             "Not logged in to Portainer.": "Nicht bei Portainer angemeldet.",
             "Login response contains no token.": "Die Antwort auf die Anmeldung enthält kein Token.",

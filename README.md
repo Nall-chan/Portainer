@@ -112,6 +112,16 @@ Folgende Module beinhaltet die Portainer Bibliothek:
 
 ### 2. Changelog
 
+__Version 1.02:__  
+
+__Geändertes Verhalten__  
+
+- Interne Verbesserungen.  
+
+__Fehlerbehebungen__  
+
+- Portainer IO: Wurde die Instanz geschlossen, während eine fehlschlagende Anmeldung noch lief, zeigte sie danach den Status `Nicht autorisiert`.  
+
 __Version 1.01:__  
 
 > [!IMPORTANT]

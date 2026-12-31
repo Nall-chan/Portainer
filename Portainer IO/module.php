@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 eval('declare(strict_types=1);namespace PortainerIO {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/BufferHelper.php') . '}');
 eval('declare(strict_types=1);namespace PortainerIO {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/DebugHelper.php') . '}');
+eval('declare(strict_types=1);namespace PortainerIO {?>' . file_get_contents(dirname(__DIR__) . '/libs/helper/ReplicationHelper.php') . '}');
 require_once dirname(__DIR__) . '/libs/PortainerLib.php';
 
 /**
@@ -12,6 +13,7 @@ require_once dirname(__DIR__) . '/libs/PortainerLib.php';
  * Meldet sich per Benutzername/Passwort an und leitet die Anfragen der Kind-Instanzen weiter.
  *
  * @method bool SendDebug(string $Message, mixed $Data, int $Format)
+ * @method bool IsReplicationStandby()
  *
  * @property string $Host Basis-URL von Portainer ohne abschließenden Slash, leer wenn die Instanz geschlossen ist
  */
@@ -19,7 +21,10 @@ class PortainerIO extends IPSModuleStrict
 {
     use \PortainerIO\BufferHelper;
     use \PortainerIO\DebugHelper;
+    use \PortainerIO\ReplicationStandby;
 
+    /** StandBy einer Replikation (eigene Konstante, die Kernel-Konstante gibt es nicht in jeder Version) */
+    public const IS_Standby = 106;
     public const IS_NotReachable = IS_EBASE + 1;
     public const IS_Unauthorized = IS_EBASE + 2;
     public const IS_InvalidHost = IS_EBASE + 3;
@@ -76,6 +81,12 @@ class PortainerIO extends IPSModuleStrict
             $this->SetStatus(IS_INACTIVE);
             return;
         }
+        // StandBy einer Replikation: nicht anmelden und nichts speichern (Host bleibt leer), das Token kommt vom Master.
+        // Beim Befördern zum Master ruft Symcon ApplyChanges für Instanzen im Status 106 auf.
+        if ($this->IsReplicationStandby()) {
+            $this->SetStatus(self::IS_Standby);
+            return;
+        }
         if ($Host === '') {
             $this->WriteAttributeString(\Portainer\IO\Attribute::Token, '');
             $this->SetStatus(self::IS_InvalidHost);
@@ -100,7 +111,8 @@ class PortainerIO extends IPSModuleStrict
     {
         switch ($Ident) {
             case \Portainer\IO\Action::UpdateToken:
-                if (!$this->UsesApiKey()) {
+                // Gilt auch, solange ApplyChanges nach dem Zurückstufen noch nicht gelaufen ist
+                if (!$this->UsesApiKey() && !$this->IsReplicationStandby()) {
                     $this->Login();
                 }
                 break;
@@ -146,6 +158,10 @@ class PortainerIO extends IPSModuleStrict
      */
     public function ForwardData(string $JSONString): string
     {
+        if ($this->IsReplicationStandby()) {
+            echo $this->Translate('The instance is in standby of a replication.') . PHP_EOL;
+            return serialize(false);
+        }
         $Data = json_decode($JSONString, true);
         if (!is_array($Data) || !is_string($Data[\Portainer\ForwardData::Uri] ?? null) || !is_string($Data[\Portainer\ForwardData::Method] ?? null)) {
             echo $this->Translate('Invalid request data.') . PHP_EOL;
@@ -242,6 +258,10 @@ class PortainerIO extends IPSModuleStrict
      */
     private function LoginFailed(): void
     {
+        // Instanz wurde während der Anmeldung geschlossen oder ging in den StandBy: Status und Token nicht mehr ändern
+        if ($this->Host === '') {
+            return;
+        }
         $this->WriteAttributeString(\Portainer\IO\Attribute::Token, '');
         $this->SetTimerInterval(\Portainer\IO\Timer::UpdateToken, 0);
         // z.B. HTTP 200 ohne gültiges JSON (Anmeldeseite eines Proxys): Status wäre sonst noch aktiv
